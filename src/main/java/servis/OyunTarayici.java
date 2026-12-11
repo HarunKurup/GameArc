@@ -481,13 +481,131 @@ public final class OyunTarayici {
             }
         }
 
-        // 2) Epic Games Katalog önbelleğinden (catcache.bin) hesaptaki TÜM oyunları ve kapak adreslerini oku
+        // 2) Epic Games Katalog önbelleğinden (v1 catcache.bin) hesaptaki TÜM oyunları ve kapak adreslerini oku
         Path catCache = guvenliYol(kokStr + "\\Catalog\\catcache.bin");
         if (catCache != null && Files.isRegularFile(catCache)) {
             epicKatalogOku(catCache, bulunanlar);
         }
 
+        // 3) Yeni Epic Games Launcher v2 (com.epicgames.eglv2) kütüphane, oynama süresi ve kapak önbelleğini oku
+        epicV2KutuphaneOku(bulunanlar);
+
         return new ArrayList<>(bulunanlar.values());
+    }
+
+    private static synchronized void epicV2KutuphaneOku(Map<String, Oyun> hedef) {
+        String localAppData = System.getenv("LOCALAPPDATA");
+        if (localAppData == null || localAppData.isBlank()) {
+            localAppData = System.getProperty("user.home") + "\\AppData\\Local";
+        }
+        Path eglV2Kok = guvenliYol(localAppData + "\\com.epicgames.eglv2");
+        if (eglV2Kok == null || !Files.isDirectory(eglV2Kok)) return;
+
+        Path hesaplarKok = eglV2Kok.resolve("cache").resolve("prod").resolve("account");
+        if (!Files.isDirectory(hesaplarKok)) return;
+        Path gorselKok = eglV2Kok.resolve("images");
+
+        try (Stream<Path> hesaplar = Files.list(hesaplarKok)) {
+            for (Path hesap : (Iterable<Path>) hesaplar::iterator) {
+                if (!Files.isDirectory(hesap)) continue;
+
+                // Önce oynama sürelerini (saniye -> dakika) oku
+                Map<String, Integer> surelerDk = new HashMap<>();
+                Path playtimeDosya = hesap.resolve("playtime-cache.json");
+                if (Files.isRegularFile(playtimeDosya)) {
+                    try {
+                        JsonObject ptKok = JsonParser.parseString(
+                                Files.readString(playtimeDosya, StandardCharsets.UTF_8)).getAsJsonObject();
+                        if (ptKok.has("items") && ptKok.get("items").isJsonArray()) {
+                            for (JsonElement el : ptKok.getAsJsonArray("items")) {
+                                if (!el.isJsonObject()) continue;
+                                JsonObject o = el.getAsJsonObject();
+                                String artId = jsonMetin(o, "artifactId");
+                                if (!artId.isEmpty() && o.has("totalTime") && !o.get("totalTime").isJsonNull()) {
+                                    int dk = (int) Math.round(o.get("totalTime").getAsLong() / 60.0);
+                                    surelerDk.merge(artId, Math.max(0, dk), Math::max);
+                                }
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                // Sonra library-cache.json dosyasındaki tüm sahip olunan oyunları oku
+                Path libDosya = hesap.resolve("library-cache.json");
+                if (!Files.isRegularFile(libDosya)) continue;
+                try {
+                    JsonObject libKok = JsonParser.parseString(
+                            Files.readString(libDosya, StandardCharsets.UTF_8)).getAsJsonObject();
+                    if (!libKok.has("items") || !libKok.get("items").isJsonArray()) continue;
+
+                    for (JsonElement el : libKok.getAsJsonArray("items")) {
+                        if (!el.isJsonObject()) continue;
+                        JsonObject item = el.getAsJsonObject();
+                        if (item.has("owned") && !item.get("owned").isJsonNull() && !item.get("owned").getAsBoolean()) {
+                            continue;
+                        }
+                        String tip = jsonMetin(item, "recordType");
+                        if (!tip.isEmpty() && !"APPLICATION".equalsIgnoreCase(tip)) {
+                            continue;
+                        }
+
+                        String hamAd = jsonMetin(item, "title");
+                        if (hamAd.isBlank() || epicTestVeyaAracMi(hamAd)) continue;
+                        String temizAd = temizGorunenAd(hamAd);
+                        String adKey = anahtar(temizAd);
+                        if (adKey.isEmpty()) continue;
+
+                        String ns = "", itemId = "", appName = "";
+                        if (item.has("appId") && item.get("appId").isJsonObject()) {
+                            JsonObject appIdObj = item.getAsJsonObject("appId");
+                            ns = jsonMetin(appIdObj, "namespaceId");
+                            itemId = jsonMetin(appIdObj, "itemId");
+                            appName = jsonMetin(appIdObj, "appName");
+                        }
+
+                        String yerelKapak = null;
+                        if (!itemId.isEmpty() && Files.isDirectory(gorselKok)) {
+                            for (String uzanti : new String[]{".jpg", ".png", ".jpeg"}) {
+                                Path aday = gorselKok.resolve(itemId + uzanti);
+                                if (Files.isRegularFile(aday)) {
+                                    yerelKapak = aday.toAbsolutePath().toString();
+                                    break;
+                                }
+                            }
+                        }
+
+                        int dk = appName.isEmpty() ? 0 : surelerDk.getOrDefault(appName, 0);
+
+                        Oyun mevcut = hedef.get(adKey);
+                        if (mevcut != null) {
+                            if ((mevcut.getKapakYolu() == null || mevcut.getKapakYolu().isBlank()) && yerelKapak != null) {
+                                mevcut.setKapakYolu(yerelKapak);
+                            }
+                            if (mevcut.getToplamSureDk() <= 0 && dk > 0) {
+                                mevcut.setToplamSureDk(dk);
+                            }
+                            continue;
+                        }
+
+                        String baslatUri = (!ns.isEmpty() && !itemId.isEmpty() && !appName.isEmpty())
+                                ? "com.epicgames.launcher://apps/" + ns + "%3A" + itemId + "%3A" + appName + "?action=launch&silent=true"
+                                : "com.epicgames.launcher://";
+
+                        Oyun yeniOyun = new EpicOyunu(temizAd, baslatUri, null);
+                        if (yerelKapak != null) {
+                            yeniOyun.setKapakYolu(yerelKapak);
+                        }
+                        if (dk > 0) {
+                            yeniOyun.setToplamSureDk(dk);
+                        }
+                        hedef.put(adKey, yeniOyun);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (IOException ignored) {
+        }
     }
 
     private static Oyun epicKuruluManifestOku(Path itemDosyasi) {
