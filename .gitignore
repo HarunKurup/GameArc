@@ -1,0 +1,19 @@
+# Maven build output
+target/
+*.class
+*.jar
+*.war
+
+# Local secrets & database config
+db.properties
+
+# Legacy OCR data
+tessdata/
+
+# IDE & OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
