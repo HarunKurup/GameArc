@@ -53,7 +53,7 @@ public final class RaporDisaAktarici {
 
         StringBuilder html = new StringBuilder(16_384);
         html.append("<!DOCTYPE html><html lang='tr'><head><meta charset='UTF-8'>")
-            .append("<title>Akıllı Oyun Merkezi — Kütüphane ve Disk Raporu</title>")
+            .append("<title>GameArc — Kütüphane ve Disk Raporu</title>")
             .append("<style>")
             .append("*{box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif;}")
             .append("body{margin:0;padding:34px;background:#0e1016;color:#eff2f8;}")
@@ -77,7 +77,7 @@ public final class RaporDisaAktarici {
             .append(".muted{color:#8e96aa;} .right{text-align:right;font-weight:600;}")
             .append("</style></head><body><div class='wrap'>");
 
-        html.append("<h1>Akıllı Oyun Merkezi — Kütüphane &amp; Disk Raporu</h1>")
+        html.append("<h1>GameArc — Kütüphane &amp; Disk Raporu</h1>")
             .append("<p class='sub'>Oluşturulma tarihi: ").append(LocalDateTime.now().format(TARIH))
             .append(" · Platformlar: ").append(steam).append(" Steam, ").append(epic).append(" Epic, ")
             .append(riot).append(" Riot, ").append(yerel).append(" Yerel</p>");

@@ -38,7 +38,7 @@ public class AnaPencere extends JFrame {
     private final JPanel icerik = new JPanel(kartlar);
     private final JLabel lblMarkaAlt = new JLabel("Kütüphane · Yama · Disk · RAM");
     private final JLabel lblTemaDurum = new JLabel("●  Dinamik Tema Aktif");
-    private final JLabel lblTemaOyun = new JLabel("Akıllı Oyun Merkezi v2.5");
+    private final JLabel lblTemaOyun = new JLabel("GameArc v2.5");
     private OyunlarPaneli oyunlarPaneli;
     private YamalarPaneli yamalarPaneli;
     private MenuDugmesi btnMenuYamalar;
@@ -46,7 +46,7 @@ public class AnaPencere extends JFrame {
     private BufferedImage uygulamaIkonu;
 
     public AnaPencere() {
-        super("Akıllı Oyun Merkezi");
+        super("GameArc");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         setSize(1280, 790);
         setMinimumSize(new Dimension(1040, 660));
@@ -94,7 +94,7 @@ public class AnaPencere extends JFrame {
                 String kisa = aktifAd.length() > 24 ? aktifAd.substring(0, 23) + "…" : aktifAd;
                 lblTemaOyun.setText("Tema: " + kisa);
             } else {
-                lblTemaOyun.setText("Akıllı Oyun Merkezi v2.5");
+                lblTemaOyun.setText("GameArc v2.5");
             }
             repaint();
         });
@@ -233,7 +233,7 @@ public class AnaPencere extends JFrame {
         JPanel yazilar = new JPanel();
         yazilar.setOpaque(false);
         yazilar.setLayout(new BoxLayout(yazilar, BoxLayout.Y_AXIS));
-        JLabel marka = new JLabel("OYUN MERKEZİ");
+        JLabel marka = new JLabel("GAMEARC");
         marka.setFont(Tema.BASLIK.deriveFont(18f));
         marka.setForeground(Tema.YAZI);
         lblMarkaAlt.setFont(Tema.KUCUK.deriveFont(11.5f));

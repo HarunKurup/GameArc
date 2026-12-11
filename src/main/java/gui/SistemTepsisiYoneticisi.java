@@ -41,7 +41,7 @@ public final class SistemTepsisiYoneticisi {
         try {
             SystemTray tepsi = SystemTray.getSystemTray();
             PopupMenu menu = menuOlustur();
-            tepsiIkonu = new TrayIcon(ikonGorsel, "Akıllı Oyun Merkezi", menu);
+            tepsiIkonu = new TrayIcon(ikonGorsel, "GameArc", menu);
             tepsiIkonu.setImageAutoSize(true);
             tepsiIkonu.addActionListener(e -> SwingUtilities.invokeLater(this::pencereyiGoster));
             tepsiIkonu.addMouseListener(new MouseAdapter() {
@@ -69,7 +69,7 @@ public final class SistemTepsisiYoneticisi {
         if (!ilkBildirimGosterildi && tepsiIkonu != null) {
             ilkBildirimGosterildi = true;
             tepsiIkonu.displayMessage(
-                    "Akıllı Oyun Merkezi arka planda çalışıyor",
+                    "GameArc arka planda çalışıyor",
                     "Oyun sürelerin ve save yedeklerin otomatik takip ediliyor. Açmak için simgeye çift tıkla.",
                     TrayIcon.MessageType.INFO);
         }
@@ -96,7 +96,7 @@ public final class SistemTepsisiYoneticisi {
     private PopupMenu menuOlustur() {
         PopupMenu menu = new PopupMenu();
 
-        MenuItem miAc = new MenuItem("Akıllı Oyun Merkezi'ni Aç");
+        MenuItem miAc = new MenuItem("GameArc'ı Aç");
         miAc.addActionListener(e -> SwingUtilities.invokeLater(this::pencereyiGoster));
         menu.add(miAc);
         menu.addSeparator();
