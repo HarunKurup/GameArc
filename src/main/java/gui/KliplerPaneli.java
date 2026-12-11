@@ -1,5 +1,6 @@
 package gui;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -8,6 +9,7 @@ import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Frame;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
@@ -34,15 +36,15 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
-import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
@@ -66,6 +68,8 @@ import servis.KlipKayitServisi.KayitSaglayici;
 public class KliplerPaneli extends JPanel {
     private static final DateTimeFormatter TARIH = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     private static final int[] SURE_SECENEKLERI_SN = {15, 30, 60, 120, 180};
+    private static final String[] SURE_ETIKETLERI = {"15 sn", "30 sn", "1 dk", "2 dk", "3 dk"};
+    private static final String[] KISAYOL_SECENEKLERI = {"F8", "F9", "F7", "F6", "ALT + C", "ALT + V"};
 
     private final Frame sahip;
     private final KlipKayitServisi servis = KlipKayitServisi.getir();
@@ -79,17 +83,16 @@ public class KliplerPaneli extends JPanel {
     private final JButton btnSimdiKlip = Dugme.ikincil("Şimdi Klip Al");
     private final JButton btnYenile = Dugme.ikincil("Yenile");
 
-    private final JComboBox<KayitSaglayici> cbSaglayici = new JComboBox<>(KayitSaglayici.values());
-    private final JComboBox<String> cbMod = new JComboBox<>(new String[]{
-            "Son Anı Yakala (Geriye Dönük Kayıt)",
-            "Süreli Otomatik Klip (Başlat -> Süre Sonunda Bitir)"
-    });
-    private final JComboBox<String> cbSure = new JComboBox<>(new String[]{
-            "15 saniye", "30 saniye", "1 dakika", "2 dakika", "3 dakika"
-    });
-    private final JComboBox<String> cbKisayol = new JComboBox<>(new String[]{
-            "F8", "F7", "F6", "ALT + C", "ALT + V"
-    });
+    private KayitSaglayici seciliSaglayici = KayitSaglayici.NVIDIA;
+    private boolean sureliMod = false;
+    private int seciliSureIndeks = 2; // 1 dk
+    private String seciliKisayol = "F8";
+
+    private JButton btnSaglayiciSecici;
+    private JButton btnKisayolSecici;
+    private JToggleButton btnModSonAn;
+    private JToggleButton btnModSureli;
+    private final List<JToggleButton> sureDugmeleri = new ArrayList<>();
 
     private final JTextField tfAra = new JTextField();
 
@@ -194,65 +197,366 @@ public class KliplerPaneli extends JPanel {
     }
 
     private YuvarlakPanel ayarlarKarti() {
-        YuvarlakPanel kutu = new YuvarlakPanel(() -> Tema.KART, 18);
+        YuvarlakPanel kutu = new YuvarlakPanel(() -> Tema.KART, 20);
         kutu.setLayout(new GridBagLayout());
-        kutu.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
+        kutu.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
 
-        cbSaglayici.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean s, boolean f) {
-                super.getListCellRendererComponent(l, v, i, s, f);
-                if (v instanceof KayitSaglayici) {
-                    KayitSaglayici ks = (KayitSaglayici) v;
-                    String kurulu = ks.bilgisayardaKuruluMu() ? " (Kurulu)" : " (Kurulu değil)";
-                    setText(ks.ad + kurulu);
-                }
-                return this;
-            }
-        });
-
-        cbSaglayici.addActionListener(e -> ayarlariKaydet());
-        cbMod.addActionListener(e -> {
-            cbSure.setEnabled(cbMod.getSelectedIndex() == 1);
-            ayarlariKaydet();
-        });
-        cbSure.addActionListener(e -> ayarlariKaydet());
-        cbKisayol.addActionListener(e -> ayarlariKaydet());
+        btnSaglayiciSecici = saglayiciSeciciOlustur();
+        JPanel modSecici = modSeciciOlustur();
+        btnKisayolSecici = kisayolSeciciOlustur();
+        JPanel sureSecici = sureSeciciOlustur();
 
         JButton btnUygulamaAc = Dugme.ikincil("Seçili Uygulamayı Aç");
+        btnUygulamaAc.setPreferredSize(new Dimension(196, 40));
         btnUygulamaAc.addActionListener(e -> seciliKayitUygulamasiniAc());
+
         JButton btnKlasorEkle = Dugme.ikincil("Ek Klip Klasörü Seç");
+        btnKlasorEkle.setPreferredSize(new Dimension(196, 40));
         btnKlasorEkle.addActionListener(e -> ekKlipKlasoruSec());
 
         GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(4, 6, 4, 10);
-        c.anchor = GridBagConstraints.WEST;
+        c.anchor = GridBagConstraints.SOUTH;
         c.fill = GridBagConstraints.HORIZONTAL;
 
-        // 1. Satır: Hangi Kayıt Uygulaması + Kayıt Modu
+        // 1. Satır: Kayıt Uygulaması | Kayıt Modu | Seçili Uygulamayı Aç
         c.gridy = 0;
-        c.gridx = 0; c.weightx = 0; kutu.add(etiket("Kayıt Uygulaması:"), c);
-        c.gridx = 1; c.weightx = 0.42; kutu.add(cbSaglayici, c);
-        c.gridx = 2; c.weightx = 0; kutu.add(etiket("Kayıt Modu:"), c);
-        c.gridx = 3; c.weightx = 0.45; kutu.add(cbMod, c);
-        c.gridx = 4; c.weightx = 0; kutu.add(btnUygulamaAc, c);
+        c.gridx = 0; c.weightx = 0.46; c.insets = new Insets(0, 0, 12, 14);
+        kutu.add(alanBlogu("KAYIT UYGULAMASI", btnSaglayiciSecici), c);
 
-        // 2. Satır: Klip Kısayolu + Süre + Ek Klasör
+        c.gridx = 1; c.weightx = 0.54; c.insets = new Insets(0, 0, 12, 14);
+        kutu.add(alanBlogu("KAYIT MODU", modSecici), c);
+
+        c.gridx = 2; c.weightx = 0; c.insets = new Insets(18, 0, 12, 0);
+        kutu.add(btnUygulamaAc, c);
+
+        // 2. Satır: Oyun İçi Kısayol | Klip Süresi | Ek Klip Klasörü Seç
         c.gridy = 1;
-        c.gridx = 0; c.weightx = 0; kutu.add(etiket("Oyun İçi Kısayol:"), c);
-        c.gridx = 1; c.weightx = 0.42; kutu.add(cbKisayol, c);
-        c.gridx = 2; c.weightx = 0; kutu.add(etiket("Klip Süresi:"), c);
-        c.gridx = 3; c.weightx = 0.45; kutu.add(cbSure, c);
-        c.gridx = 4; c.weightx = 0; kutu.add(btnKlasorEkle, c);
+        c.gridx = 0; c.weightx = 0.46; c.insets = new Insets(0, 0, 0, 14);
+        kutu.add(alanBlogu("OYUN İÇİ KISAYOL TUŞU", btnKisayolSecici), c);
+
+        c.gridx = 1; c.weightx = 0.54; c.insets = new Insets(0, 0, 0, 14);
+        kutu.add(alanBlogu("OTOMATİK KLİP SÜRESİ", sureSecici), c);
+
+        c.gridx = 2; c.weightx = 0; c.insets = new Insets(18, 0, 0, 0);
+        kutu.add(btnKlasorEkle, c);
 
         return kutu;
     }
 
-    private JLabel etiket(String metin) {
-        JLabel l = new JLabel(metin);
-        l.setFont(Tema.KUCUK.deriveFont(Font.BOLD));
+    private JPanel alanBlogu(String baslik, Component icerik) {
+        JPanel p = new JPanel(new BorderLayout(0, 6));
+        p.setOpaque(false);
+        JLabel l = new JLabel(baslik);
+        l.setFont(Tema.KUCUK.deriveFont(Font.BOLD, 10.5f));
         l.setForeground(Tema.SOLUK);
-        return l;
+        p.add(l, BorderLayout.NORTH);
+        p.add(icerik, BorderLayout.CENTER);
+        return p;
+    }
+
+    private Color saglayiciRengi(KayitSaglayici ks) {
+        if (ks == null) return Tema.VURGU;
+        switch (ks) {
+            case NVIDIA: return new Color(0x76B900);
+            case XBOX_GAME_BAR: return new Color(0x22C55E);
+            case STEELSERIES: return new Color(0xFF5500);
+            case AMD_RELIVE: return new Color(0xEF4444);
+            default: return Tema.VURGU;
+        }
+    }
+
+    private JButton saglayiciSeciciOlustur() {
+        JButton b = new JButton() {
+            private boolean uzerinde = false;
+            {
+                addMouseListener(new MouseAdapter() {
+                    @Override public void mouseEntered(MouseEvent e) { uzerinde = true; repaint(); }
+                    @Override public void mouseExited(MouseEvent e) { uzerinde = false; repaint(); }
+                });
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
+
+                g2.setColor(uzerinde ? Tema.aydinlat(Tema.YUZEY, 12) : Tema.YUZEY);
+                g2.fillRoundRect(0, 0, w, h, 14, 14);
+                g2.setColor(uzerinde ? Tema.alfa(Tema.VURGU, 130) : new Color(255, 255, 255, 26));
+                g2.setStroke(new BasicStroke(1.2f));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, 14, 14);
+
+                Color markaRenk = saglayiciRengi(seciliSaglayici);
+                g2.setColor(Tema.alfa(markaRenk, 45));
+                g2.fillOval(12, h / 2 - 8, 16, 16);
+                g2.setColor(markaRenk);
+                g2.fillOval(16, h / 2 - 4, 8, 8);
+
+                boolean kurulu = seciliSaglayici != null && seciliSaglayici.bilgisayardaKuruluMu();
+                String rozet = kurulu ? "KURULU" : "KURULU DEĞİL";
+                g2.setFont(Tema.KUCUK.deriveFont(Font.BOLD, 10f));
+                FontMetrics rfm = g2.getFontMetrics();
+                int rw = rfm.stringWidth(rozet) + 14;
+                int rx = w - 34 - rw;
+                int ry = h / 2 - 10;
+
+                g2.setColor(kurulu ? new Color(16, 185, 129, 38) : new Color(255, 255, 255, 16));
+                g2.fillRoundRect(rx, ry, rw, 20, 10, 10);
+                g2.setColor(kurulu ? new Color(0x34D399) : Tema.SOLUK);
+                g2.drawString(rozet, rx + 7, ry + 14);
+
+                g2.setFont(Tema.KALIN.deriveFont(13f));
+                g2.setColor(Tema.YAZI);
+                String ad = seciliSaglayici != null ? seciliSaglayici.ad : "Seçin";
+                FontMetrics afm = g2.getFontMetrics();
+                int maxAdW = Math.max(60, rx - 42);
+                while (ad.length() > 4 && afm.stringWidth(ad) > maxAdW) {
+                    ad = ad.substring(0, ad.length() - 2) + "…";
+                }
+                g2.drawString(ad, 36, h / 2 + 5);
+
+                // Sağ açılır ok (chevron)
+                int cx = w - 18;
+                int cy = h / 2;
+                g2.setColor(uzerinde ? Tema.YAZI : Tema.SOLUK);
+                g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(cx - 4, cy - 2, cx, cy + 2);
+                g2.drawLine(cx, cy + 2, cx + 4, cy - 2);
+
+                g2.dispose();
+            }
+        };
+        b.setPreferredSize(new Dimension(240, 40));
+        b.setFocusPainted(false);
+        b.setBorderPainted(false);
+        b.setContentAreaFilled(false);
+        b.setOpaque(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.addActionListener(e -> {
+            JPopupMenu menu = new JPopupMenu();
+            ButtonGroup bg = new ButtonGroup();
+            for (KayitSaglayici ks : KayitSaglayici.values()) {
+                boolean kurulu = ks.bilgisayardaKuruluMu();
+                String etiket = ks.ad + (kurulu ? "   [Kurulu]" : "   [Kurulu Değil]");
+                JRadioButtonMenuItem item = new JRadioButtonMenuItem(etiket, ks == seciliSaglayici);
+                item.setFont(Tema.NORMAL);
+                item.addActionListener(ev -> {
+                    seciliSaglayici = ks;
+                    b.repaint();
+                    ayarlariKaydet();
+                });
+                bg.add(item);
+                menu.add(item);
+            }
+            menu.show(b, 0, b.getHeight() + 4);
+        });
+        return b;
+    }
+
+    private JPanel modSeciciOlustur() {
+        JPanel p = new JPanel(new GridLayout(1, 2, 6, 0)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(Tema.YUZEY);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+                g2.setColor(new Color(255, 255, 255, 22));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+                g2.dispose();
+            }
+        };
+        p.setOpaque(false);
+        p.setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
+        p.setPreferredSize(new Dimension(260, 40));
+
+        ButtonGroup bg = new ButtonGroup();
+        btnModSonAn = segmentDugmesi("Son Anı Yakala", true, () -> {
+            sureliMod = false;
+            sureDugmeleriniGuncelle();
+            ayarlariKaydet();
+        });
+        btnModSureli = segmentDugmesi("Süreli Otomatik Klip", false, () -> {
+            sureliMod = true;
+            sureDugmeleriniGuncelle();
+            ayarlariKaydet();
+        });
+        btnModSonAn.setToolTipText("Geriye dönük anında yeniden oynatma (Instant Replay) klibi kaydeder");
+        btnModSureli.setToolTipText("Tuşa basınca kaydı başlatır ve seçtiğin süre sonunda otomatik durdurur");
+        bg.add(btnModSonAn);
+        bg.add(btnModSureli);
+        p.add(btnModSonAn);
+        p.add(btnModSureli);
+        return p;
+    }
+
+    private JToggleButton segmentDugmesi(String metin, boolean secili, Runnable aksiyon) {
+        JToggleButton b = new JToggleButton(metin, secili) {
+            private boolean uzerinde = false;
+            {
+                addMouseListener(new MouseAdapter() {
+                    @Override public void mouseEntered(MouseEvent e) { uzerinde = true; repaint(); }
+                    @Override public void mouseExited(MouseEvent e) { uzerinde = false; repaint(); }
+                });
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
+                if (isSelected()) {
+                    g2.setPaint(new GradientPaint(0, 0, Tema.VURGU, w, h, Tema.VURGU_IKINCIL));
+                    g2.fillRoundRect(0, 0, w, h, 11, 11);
+                } else if (uzerinde && isEnabled()) {
+                    g2.setColor(new Color(255, 255, 255, 16));
+                    g2.fillRoundRect(0, 0, w, h, 11, 11);
+                }
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        b.setFont(Tema.KUCUK.deriveFont(Font.BOLD, 12f));
+        b.setFocusPainted(false);
+        b.setBorderPainted(false);
+        b.setContentAreaFilled(false);
+        b.setOpaque(false);
+        b.setMargin(new Insets(2, 6, 2, 6));
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setForeground(secili ? Color.WHITE : Tema.SOLUK);
+        b.addItemListener(e -> b.setForeground(b.isSelected() ? Color.WHITE : Tema.SOLUK));
+        b.addActionListener(e -> aksiyon.run());
+        return b;
+    }
+
+    private JButton kisayolSeciciOlustur() {
+        JButton b = new JButton() {
+            private boolean uzerinde = false;
+            {
+                addMouseListener(new MouseAdapter() {
+                    @Override public void mouseEntered(MouseEvent e) { uzerinde = true; repaint(); }
+                    @Override public void mouseExited(MouseEvent e) { uzerinde = false; repaint(); }
+                });
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
+
+                g2.setColor(uzerinde ? Tema.aydinlat(Tema.YUZEY, 12) : Tema.YUZEY);
+                g2.fillRoundRect(0, 0, w, h, 14, 14);
+                g2.setColor(uzerinde ? Tema.alfa(Tema.VURGU, 130) : new Color(255, 255, 255, 26));
+                g2.setStroke(new BasicStroke(1.2f));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, 14, 14);
+
+                // Mekanik tuş (keycap) rozeti
+                g2.setFont(Tema.KALIN.deriveFont(12.5f));
+                FontMetrics kfm = g2.getFontMetrics();
+                int kw = Math.max(44, kfm.stringWidth(seciliKisayol) + 20);
+                int ky = h / 2 - 12;
+                g2.setPaint(new GradientPaint(10, ky, Tema.alfa(Tema.VURGU, 210), 10 + kw, ky + 24, Tema.alfa(Tema.VURGU_IKINCIL, 210)));
+                g2.fillRoundRect(10, ky, kw, 24, 9, 9);
+                g2.setColor(new Color(255, 255, 255, 65));
+                g2.drawRoundRect(10, ky, kw - 1, 23, 9, 9);
+                g2.setColor(Color.WHITE);
+                g2.drawString(seciliKisayol, 10 + (kw - kfm.stringWidth(seciliKisayol)) / 2, h / 2 + 5);
+
+                g2.setFont(Tema.KUCUK.deriveFont(12f));
+                g2.setColor(Tema.SOLUK);
+                g2.drawString("Oyun içinde klip tetikleme tuşu", 20 + kw, h / 2 + 4);
+
+                int cx = w - 18;
+                int cy = h / 2;
+                g2.setColor(uzerinde ? Tema.YAZI : Tema.SOLUK);
+                g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(cx - 4, cy - 2, cx, cy + 2);
+                g2.drawLine(cx, cy + 2, cx + 4, cy - 2);
+
+                g2.dispose();
+            }
+        };
+        b.setPreferredSize(new Dimension(240, 40));
+        b.setFocusPainted(false);
+        b.setBorderPainted(false);
+        b.setContentAreaFilled(false);
+        b.setOpaque(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.addActionListener(e -> {
+            JPopupMenu menu = new JPopupMenu();
+            ButtonGroup bg = new ButtonGroup();
+            for (String tus : KISAYOL_SECENEKLERI) {
+                JRadioButtonMenuItem item = new JRadioButtonMenuItem(tus + "  Kısayolu", tus.equalsIgnoreCase(seciliKisayol));
+                item.setFont(Tema.NORMAL);
+                item.addActionListener(ev -> {
+                    seciliKisayol = tus;
+                    b.repaint();
+                    ayarlariKaydet();
+                });
+                bg.add(item);
+                menu.add(item);
+            }
+            menu.show(b, 0, b.getHeight() + 4);
+        });
+        return b;
+    }
+
+    private JPanel sureSeciciOlustur() {
+        JPanel p = new JPanel(new GridLayout(1, SURE_ETIKETLERI.length, 5, 0)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(Tema.YUZEY);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+                g2.setColor(new Color(255, 255, 255, sureliMod ? 24 : 12));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+                g2.dispose();
+            }
+        };
+        p.setOpaque(false);
+        p.setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
+        p.setPreferredSize(new Dimension(260, 40));
+
+        sureDugmeleri.clear();
+        ButtonGroup bg = new ButtonGroup();
+        for (int i = 0; i < SURE_ETIKETLERI.length; i++) {
+            final int idx = i;
+            JToggleButton tb = segmentDugmesi(SURE_ETIKETLERI[i], i == seciliSureIndeks, () -> {
+                seciliSureIndeks = idx;
+                if (!sureliMod) {
+                    sureliMod = true;
+                    if (btnModSureli != null) btnModSureli.setSelected(true);
+                    sureDugmeleriniGuncelle();
+                }
+                ayarlariKaydet();
+            });
+            bg.add(tb);
+            sureDugmeleri.add(tb);
+            p.add(tb);
+        }
+        return p;
+    }
+
+    private void sureDugmeleriniGuncelle() {
+        for (int i = 0; i < sureDugmeleri.size(); i++) {
+            JToggleButton tb = sureDugmeleri.get(i);
+            if (!sureliMod) {
+                tb.setForeground(new Color(148, 163, 184, 115));
+                tb.setToolTipText("Tıklarsan Süreli Otomatik Klip moduna geçip bu süreyi seçer");
+            } else {
+                tb.setForeground(tb.isSelected() ? Color.WHITE : Tema.SOLUK);
+                tb.setToolTipText("Otomatik klip süresi: " + SURE_ETIKETLERI[i]);
+            }
+            tb.repaint();
+        }
     }
 
     private YuvarlakPanel istatistikKarti(String baslik, JLabel deger, Supplier<Color> vurgu) {
@@ -451,20 +755,40 @@ public class KliplerPaneli extends JPanel {
         yukleniyor = true;
         try {
             KlipAyarlari a = servis.getAyarlar();
-            cbSaglayici.setSelectedItem(KayitSaglayici.koddanBul(a.saglayici));
-            boolean sureli = "SURELI".equalsIgnoreCase(a.kayitModu);
-            cbMod.setSelectedIndex(sureli ? 1 : 0);
-            cbSure.setEnabled(sureli);
+            seciliSaglayici = KayitSaglayici.koddanBul(a.saglayici);
+            sureliMod = "SURELI".equalsIgnoreCase(a.kayitModu);
+            if (btnModSureli != null && btnModSonAn != null) {
+                if (sureliMod) btnModSureli.setSelected(true);
+                else btnModSonAn.setSelected(true);
+            }
 
-            int sureIdx = 2; // 1 dakika varsayılan
+            seciliSureIndeks = 2; // 1 dakika varsayılan
             for (int i = 0; i < SURE_SECENEKLERI_SN.length; i++) {
                 if (SURE_SECENEKLERI_SN[i] == a.sureSaniye) {
-                    sureIdx = i;
+                    seciliSureIndeks = i;
                     break;
                 }
             }
-            cbSure.setSelectedIndex(sureIdx);
-            cbKisayol.setSelectedItem(a.kisayol != null ? a.kisayol : "F8");
+            if (seciliSureIndeks < sureDugmeleri.size()) {
+                sureDugmeleri.get(seciliSureIndeks).setSelected(true);
+            }
+
+            String k = (a.kisayol != null && !a.kisayol.isBlank()) ? a.kisayol.trim() : "F8";
+            boolean listedeVar = false;
+            for (String s : KISAYOL_SECENEKLERI) {
+                if (s.equalsIgnoreCase(k)) {
+                    seciliKisayol = s;
+                    listedeVar = true;
+                    break;
+                }
+            }
+            if (!listedeVar) {
+                seciliKisayol = "F8";
+            }
+
+            sureDugmeleriniGuncelle();
+            if (btnSaglayiciSecici != null) btnSaglayiciSecici.repaint();
+            if (btnKisayolSecici != null) btnKisayolSecici.repaint();
         } finally {
             yukleniyor = false;
         }
@@ -473,11 +797,10 @@ public class KliplerPaneli extends JPanel {
     private void ayarlariKaydet() {
         if (yukleniyor) return;
         KlipAyarlari yeni = new KlipAyarlari();
-        KayitSaglayici ks = (KayitSaglayici) cbSaglayici.getSelectedItem();
-        yeni.saglayici = ks != null ? ks.kod : KayitSaglayici.NVIDIA.kod;
-        yeni.kayitModu = cbMod.getSelectedIndex() == 1 ? "SURELI" : "SON_AN";
-        yeni.sureSaniye = SURE_SECENEKLERI_SN[Math.max(0, cbSure.getSelectedIndex())];
-        yeni.kisayol = String.valueOf(cbKisayol.getSelectedItem());
+        yeni.saglayici = seciliSaglayici != null ? seciliSaglayici.kod : KayitSaglayici.NVIDIA.kod;
+        yeni.kayitModu = sureliMod ? "SURELI" : "SON_AN";
+        yeni.sureSaniye = SURE_SECENEKLERI_SN[Math.max(0, Math.min(SURE_SECENEKLERI_SN.length - 1, seciliSureIndeks))];
+        yeni.kisayol = seciliKisayol;
         yeni.ekKlipKlasoru = servis.getAyarlar().ekKlipKlasoru;
         servis.ayarlariGuncelle(yeni);
         durumKartlariniGuncelle();
@@ -720,7 +1043,7 @@ public class KliplerPaneli extends JPanel {
     }
 
     private void seciliKayitUygulamasiniAc() {
-        KayitSaglayici ks = (KayitSaglayici) cbSaglayici.getSelectedItem();
+        KayitSaglayici ks = seciliSaglayici;
         if (ks == null) return;
         try {
             ks.uygulamayiAc();
