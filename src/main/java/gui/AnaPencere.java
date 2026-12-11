@@ -215,20 +215,24 @@ public class AnaPencere extends JFrame {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setPaint(new GradientPaint(0, 0, Tema.VURGU, getWidth(), getHeight(), Tema.VURGU_IKINCIL));
-                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
-                g2.setColor(Color.WHITE);
-                g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.drawRoundRect(9, 13, 24, 16, 8, 8);
-                g2.drawLine(15, 18, 15, 24);
-                g2.drawLine(12, 21, 18, 21);
-                g2.fillOval(24, 17, 3, 3);
-                g2.fillOval(28, 21, 3, 3);
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                int w = getWidth();
+                int h = getHeight();
+                if (uygulamaIkonu != null) {
+                    g2.drawImage(uygulamaIkonu, 0, 0, w, h, null);
+                    g2.setColor(new Color(255, 255, 255, 38));
+                    g2.setStroke(new BasicStroke(1.1f));
+                    g2.drawRoundRect(0, 0, w - 1, h - 1, 10, 10);
+                } else {
+                    g2.setPaint(new GradientPaint(0, 0, Tema.VURGU, w, h, Tema.VURGU_IKINCIL));
+                    g2.fillRoundRect(0, 0, w, h, 12, 12);
+                }
                 g2.dispose();
             }
         };
         logo.setOpaque(false);
-        logo.setPreferredSize(new Dimension(42, 42));
+        logo.setPreferredSize(new Dimension(44, 44));
 
         JPanel yazilar = new JPanel();
         yazilar.setOpaque(false);

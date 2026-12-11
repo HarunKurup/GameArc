@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/main/resources/ikon/uygulama_ikonu.png" alt="GameArc Logo" width="112" />
+</p>
+
 # GameArc
 
 Java 17, Swing (FlatLaf Dark + Özel Java2D Arayüz) ve MySQL kullanılarak geliştirilmiş masaüstü oyun yönetim merkezidir. Steam, Epic Games, Riot Games ve yerel oyunları tek bir modern arayüzde toplar; Türkçe yama, klip, save yedeği, disk analizi ve RAM optimizasyonu işlemlerini otomatikleştirir.
