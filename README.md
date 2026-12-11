@@ -23,7 +23,7 @@ Java 17, Swing (FlatLaf Dark + Özel Java2D Arayüz) ve MySQL kullanılarak geli
 - **Dil:** Java 17
 - **Arayüz (GUI):** Java Swing, FlatLaf 3.5.4, Java2D
 - **Veritabanı:** MySQL (`mysql-connector-j 8.4.0`)
-- **Araçlar:** Maven, Gson 2.11.0
+- **Araçlar:** Maven, Gson 2.11.00
 
 ## Kurulum ve Çalıştırma
 
