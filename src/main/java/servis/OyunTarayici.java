@@ -66,8 +66,12 @@ public final class OyunTarayici {
         return new ArrayList<>(bulunanlar.values());
     }
 
-    /** Kütüphanede henüz kayıtlı olmayan tüm yeni Steam ve Epic oyunlarını döndürür. */
+    /** Kütüphanede henüz kayıtlı olmayan tüm yeni Steam, Epic ve Riot oyunlarını döndürür. */
     public static List<Oyun> yeniOyunlariBul(List<Oyun> mevcutlar) {
+        return yeniOyunlariBul(mevcutlar, tumunuTara());
+    }
+
+    public static List<Oyun> yeniOyunlariBul(List<Oyun> mevcutlar, List<Oyun> tarananlar) {
         Set<String> mevcutAdlar = new LinkedHashSet<>();
         Set<String> mevcutYollar = new LinkedHashSet<>();
         if (mevcutlar != null) {
@@ -79,7 +83,7 @@ public final class OyunTarayici {
             }
         }
         List<Oyun> yeniler = new ArrayList<>();
-        for (Oyun aday : tumunuTara()) {
+        for (Oyun aday : tarananlar) {
             String adK = anahtar(aday.getAd());
             String yolK = aday.getExeYolu() == null ? "" : aday.getExeYolu().trim().toLowerCase(Locale.ENGLISH);
             if (adK.isEmpty() || mevcutAdlar.contains(adK) || (!yolK.isEmpty() && mevcutYollar.contains(yolK))) {
@@ -90,6 +94,43 @@ public final class OyunTarayici {
             yeniler.add(aday);
         }
         return yeniler;
+    }
+
+    /**
+     * Mevcut kütüphanedeki Steam/Epic oyunlarının launcher önbelleğindeki güncel oynama süresi
+     * veritabanındakinden büyükse (oyunId -> yeniSureDk) eşleşmesi döndürür.
+     */
+    public static Map<Integer, Integer> guncelSureleriBul(List<Oyun> mevcutlar, List<Oyun> tarananlar) {
+        Map<Integer, Integer> guncellenecekler = new LinkedHashMap<>();
+        if (mevcutlar == null || tarananlar == null) return guncellenecekler;
+
+        Map<String, Integer> adSure = new HashMap<>();
+        Map<String, Integer> yolSure = new HashMap<>();
+        for (Oyun t : tarananlar) {
+            int dk = t.getToplamSureDk();
+            if (dk <= 0) continue;
+            String adK = anahtar(t.getAd());
+            if (!adK.isEmpty()) adSure.merge(adK, dk, Math::max);
+            if (t.getExeYolu() != null && !t.getExeYolu().isBlank()) {
+                yolSure.merge(t.getExeYolu().trim().toLowerCase(Locale.ENGLISH), dk, Math::max);
+            }
+        }
+
+        for (Oyun m : mevcutlar) {
+            if (m.getId() <= 0) continue;
+            int gercek = 0;
+            if (m.getExeYolu() != null && !m.getExeYolu().isBlank()) {
+                gercek = Math.max(gercek, yolSure.getOrDefault(m.getExeYolu().trim().toLowerCase(Locale.ENGLISH), 0));
+            }
+            String adK = anahtar(m.getAd());
+            if (!adK.isEmpty()) {
+                gercek = Math.max(gercek, adSure.getOrDefault(adK, 0));
+            }
+            if (gercek > m.getToplamSureDk()) {
+                guncellenecekler.put(m.getId(), gercek);
+            }
+        }
+        return guncellenecekler;
     }
 
     // ======================== STEAM TAM KÜTÜPHANE TARAYICI ========================

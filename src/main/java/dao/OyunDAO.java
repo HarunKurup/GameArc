@@ -116,6 +116,15 @@ public class OyunDAO {
         }
     }
 
+    public void sureGuncelle(int id, int yeniSureDk) throws SQLException {
+        try (Connection c = Veritabani.baglan();
+             PreparedStatement ps = c.prepareStatement("UPDATE Oyunlar SET toplam_sure_dk=? WHERE id=?")) {
+            ps.setInt(1, Math.max(0, yeniSureDk));
+            ps.setInt(2, id);
+            ps.executeUpdate();
+        }
+    }
+
     public void sil(int id) throws SQLException {
         try (Connection c = Veritabani.baglan();
              PreparedStatement ps = c.prepareStatement("DELETE FROM Oyunlar WHERE id=?")) {

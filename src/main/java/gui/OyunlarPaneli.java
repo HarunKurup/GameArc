@@ -729,22 +729,29 @@ public class OyunlarPaneli extends JPanel {
         lblDurum.setForeground(Tema.VURGU);
 
         List<Oyun> mevcutKopya = new ArrayList<>(tumOyunlar);
-        new SwingWorker<Integer, Void>() {
+        new SwingWorker<int[], Void>() {
             private List<Oyun> yeniBulunanlar = new ArrayList<>();
 
             @Override
-            protected Integer doInBackground() throws Exception {
-                yeniBulunanlar = OyunTarayici.yeniOyunlariBul(mevcutKopya);
+            protected int[] doInBackground() throws Exception {
+                List<Oyun> tarananlar = OyunTarayici.tumunuTara();
+                yeniBulunanlar = OyunTarayici.yeniOyunlariBul(mevcutKopya, tarananlar);
+                Map<Integer, Integer> sureFarklari = OyunTarayici.guncelSureleriBul(mevcutKopya, tarananlar);
                 int eklenen = 0;
+                int sureGuncellenen = 0;
                 if (veritabaniBagli) {
                     for (Oyun y : yeniBulunanlar) {
                         dao.ekle(y);
                         eklenen++;
                     }
+                    for (Map.Entry<Integer, Integer> g : sureFarklari.entrySet()) {
+                        dao.sureGuncelle(g.getKey(), g.getValue());
+                        sureGuncellenen++;
+                    }
                 } else {
                     eklenen = yeniBulunanlar.size();
                 }
-                return eklenen;
+                return new int[]{eklenen, sureGuncellenen};
             }
 
             @Override
@@ -752,7 +759,9 @@ public class OyunlarPaneli extends JPanel {
                 btnTara.setEnabled(true);
                 btnTara.setText("Steam · Epic · Riot Çek");
                 try {
-                    int eklenen = get();
+                    int[] sonuc = get();
+                    int eklenen = sonuc[0];
+                    int sureGuncellenen = sonuc[1];
                     if (veritabaniBagli) {
                         yenile(false);
                     } else {
@@ -761,8 +770,14 @@ public class OyunlarPaneli extends JPanel {
                         filtreUygula();
                         arkaPlanKapaklariBaslat();
                     }
-                    if (eklenen > 0) {
+                    if (eklenen > 0 && sureGuncellenen > 0) {
+                        lblDurum.setText("✔ " + eklenen + " yeni oyun eklendi, " + sureGuncellenen + " oyunun süresi güncellendi!");
+                        lblDurum.setForeground(Tema.BASARI);
+                    } else if (eklenen > 0) {
                         lblDurum.setText("✔ " + eklenen + " oyun Steam, Epic ve Riot kütüphanenden eklendi!");
+                        lblDurum.setForeground(Tema.BASARI);
+                    } else if (sureGuncellenen > 0) {
+                        lblDurum.setText("✔ " + sureGuncellenen + " oyunun oynama süresi güncellendi!");
                         lblDurum.setForeground(Tema.BASARI);
                     } else if (!sessiz) {
                         lblDurum.setText("Kütüphanen zaten güncel (" + tumOyunlar.size() + " oyun).");
